@@ -1,41 +1,44 @@
 package floksgo
 
-import (
-	"fmt"
-
-	frnlgo "github.com/dinilmusick/FrnlGO"
-)
-
-// Renderer renders a UI component given props and FrnlGO state.
-type Renderer func(props map[string]any, store *frnlgo.StateStore) string
-
-// ComponentRegistry manages reusable UI components bound to FrnlGO.
-type ComponentRegistry struct {
-	Store      *frnlgo.StateStore
-	components map[string]Renderer
+type CanvasNode struct {
+	ID            string
+	X, Y, W, H    float64
 }
 
-// NewComponentRegistry creates a ComponentRegistry.
-func NewComponentRegistry(store *frnlgo.StateStore) *ComponentRegistry {
-	if store == nil {
-		store = frnlgo.NewStateStore()
-	}
-	return &ComponentRegistry{
-		Store:      store,
-		components: make(map[string]Renderer),
-	}
+func (n CanvasNode) Contains(px, py float64) bool {
+	return px >= n.X && px <= n.X+n.W && py >= n.Y && py <= n.Y+n.H
 }
 
-// Register binds a named component renderer.
-func (r *ComponentRegistry) Register(name string, fn Renderer) {
-	r.components[name] = fn
+type FloksRuntime struct {
+	panels map[string]string
+	nodes  map[string]CanvasNode
+	panX   float64
+	panY   float64
 }
 
-// Render renders a registered component.
-func (r *ComponentRegistry) Render(name string, props map[string]any) (string, error) {
-	fn, ok := r.components[name]
+func NewFloksRuntime() *FloksRuntime {
+	return &FloksRuntime{panels: map[string]string{}, nodes: map[string]CanvasNode{}}
+}
+
+func (f *FloksRuntime) MountPanel(id, title string)       { f.panels[id] = title }
+func (f *FloksRuntime) PanelCount() int                   { return len(f.panels) }
+func (f *FloksRuntime) AddNode(n CanvasNode)              { f.nodes[n.ID] = n }
+func (f *FloksRuntime) MoveNode(id string, x, y float64) bool {
+	n, ok := f.nodes[id]
 	if !ok {
-		return "", fmt.Errorf("component %q not registered", name)
+		return false
 	}
-	return fn(props, r.Store), nil
+	n.X, n.Y = x, y
+	f.nodes[id] = n
+	return true
 }
+func (f *FloksRuntime) HitTest(px, py float64) string {
+	for _, n := range f.nodes {
+		if n.Contains(px, py) {
+			return n.ID
+		}
+	}
+	return ""
+}
+func (f *FloksRuntime) Pan(dx, dy float64) { f.panX += dx; f.panY += dy }
+func (f *FloksRuntime) Viewport() (float64, float64) { return f.panX, f.panY }
